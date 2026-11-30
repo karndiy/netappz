@@ -395,6 +395,50 @@
             </div>
           </form>
 
+          {% if section.key == "google" %}
+            {# Request #52: a new refresh token, the OAuth 2.0 Playground way. #}
+            {% set token = google_token %}
+            <section class="settings-card{% if token.state in ('expired', 'soon') %} is-attention{% endif %}" id="google-token" aria-labelledby="google-token-heading">
+              <div class="settings-card-head">
+                <h2 id="google-token-heading">Refresh token</h2>
+                <p>Get a new refresh token here instead of in the OAuth 2.0 Playground. While the OAuth app is in Testing, Google stops accepting a refresh token after 7 days.</p>
+              </div>
+              <p class="settings-status is-{{ {'ok': 'running', 'soon': 'pending', 'expired': 'error', 'off': 'off'}[token.state] }}" role="status">
+                <strong>{{ {"ok": "Saved", "soon": "Ends soon", "expired": "Expired", "off": "Not set"}[token.state] }}</strong>
+                {% if token.state == "off" %}No refresh token yet. Follow the steps below.
+                {% else %}
+                  {% if token.saved_at %}Saved {{ token.saved_at[:16] }} UTC.{% endif %}
+                  {% if token.expires_at %}Google accepts it until {{ token.expires_at[:16] }} UTC.{% else %}When it ends is not known.{% endif %}
+                  {% if token.token_scope %}Scope: {{ token.token_scope }}.{% endif %}
+                {% endif %}
+              </p>
+              {% if token.ready %}
+                <ol class="settings-steps">
+                  <li><a class="button secondary" href="{{ token.auth_url }}" target="_blank" rel="noopener noreferrer">1. Sign in with Google</a>
+                    Choose the Google account for the documents and press Allow. The OAuth client must allow the redirect URI <code>{{ token.redirect_uri }}</code>; the scope is <code>{{ token.scope }}</code>.</li>
+                  <li>Google opens the OAuth 2.0 Playground. Copy the authorization code (4/0A…), or the whole address from the address bar, and paste it here:</li>
+                </ol>
+                <form class="settings-form" action="{{ url_for('google_token_exchange') }}" method="post" autocomplete="off">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <div class="settings-field">
+                    <label for="google-code">Authorization code</label>
+                    <input id="google-code" name="code" type="text" spellcheck="false" required maxlength="4000" placeholder="4/0A…">
+                    <small>2. Press Get refresh token: the app swaps the code for a refresh token and saves it. A code works only once and for a few minutes, and only if the Playground hasn't used it already.</small>
+                  </div>
+                  <div class="settings-actions">
+                    <button type="submit">Get refresh token</button>
+                  </div>
+                </form>
+              {% else %}
+                <p>Save the OAuth client ID and secret above first.</p>
+              {% endif %}
+              <form class="settings-actions" action="{{ url_for('google_token_test') }}" method="post">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button class="secondary" type="submit">Test the connection</button>
+              </form>
+            </section>
+          {% endif %}
+
           {% if section.key == "ai" %}
             <section class="settings-card" id="chat-test" aria-labelledby="chat-test-heading">
               <div class="settings-card-head">

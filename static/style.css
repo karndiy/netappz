@@ -849,6 +849,9 @@ select {
 .settings-status.is-running { background: var(--mac-green-tint); color: var(--mac-green-text); }
 .settings-status.is-conflict, .settings-status.is-error { background: var(--mac-red-tint); color: var(--mac-red-text); }
 .settings-status.is-pending { background: var(--mac-orange-tint); color: var(--mac-orange-text); }
+.settings-steps { margin: 0 0 12px; padding-left: 20px; color: var(--mac-text-2); font-size: 14px; line-height: 1.6; }
+.settings-steps li { margin-bottom: 8px; }
+.settings-steps .button { margin-right: 6px; }
 .settings-field input[type="text"], .settings-field input[type="password"], .settings-field select, .settings-field textarea {
   width: 100%; min-height: 42px; padding: 8px 11px; border: 1px solid var(--mac-border); border-radius: 6px;
   background: var(--mac-surface); color: var(--mac-text); font-size: 15px;

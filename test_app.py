@@ -2445,6 +2445,84 @@ class FileManagerTests(unittest.TestCase):
         with self.assertRaises(google_docs.GoogleDocsError):
             google_docs.create_doc(lambda name: "", "x", "<p></p>")
 
+    def test_google_refresh_token_from_an_authorization_code(self):
+        # Request #52: get a new refresh token in the app, the OAuth 2.0 Playground way, and test it.
+        import urllib.parse
+
+        import google_docs
+
+        self.assertEqual(google_docs.parse_code("4/0AUn6Hd8"), "4/0AUn6Hd8")
+        self.assertEqual(google_docs.parse_code(" 4%2F0AUn6Hd8 "), "4/0AUn6Hd8")
+        self.assertEqual(google_docs.parse_code(
+            "https://developers.google.com/oauthplayground/?code=4%2F0AUn6Hd8&scope=x"), "4/0AUn6Hd8")
+        self.assertEqual(google_docs.parse_code("code=4%2F0AUn6Hd8&redirect_uri=x&grant_type=authorization_code"),
+                         "4/0AUn6Hd8")
+        url = google_docs.authorization_url("id-1")
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        self.assertEqual(query["redirect_uri"], [google_docs.PLAYGROUND_REDIRECT])
+        self.assertEqual(query["scope"], [google_docs.SCOPE])
+        self.assertEqual(query["access_type"], ["offline"])
+
+        token = self._csrf()
+        page = self.client.get("/settings/google").get_data(as_text=True)
+        self.assertIn("Save the OAuth client ID and secret above first.", page)
+        self.client.post("/settings/google", data={"_csrf_token": token, "GOOGLE_CLIENT_ID": "id-1",
+                                                   "GOOGLE_CLIENT_SECRET": "secret-1"})
+        page = self.client.get("/settings/google").get_data(as_text=True)
+        self.assertIn("Sign in with Google", page)
+        self.assertIn("accounts.google.com/o/oauth2/v2/auth?client_id=id-1", page)
+
+        answer = {"access_token": "ya29.x", "refresh_token": "1//new-refresh", "refresh_token_expires_in": 604799,
+                  "expires_in": 3599, "token_type": "Bearer", "scope": google_docs.SCOPE}
+        with mock.patch("google_docs._token_request", return_value=answer) as call:
+            response = self.client.post("/settings/google/token", data={
+                "_csrf_token": token, "code": "https://developers.google.com/oauthplayground/?code=4%2F0Abc"})
+        self.assertEqual(response.status_code, 303)
+        sent = call.call_args[0][0]
+        self.assertEqual((sent["code"], sent["grant_type"], sent["client_id"], sent["client_secret"],
+                          sent["redirect_uri"]),
+                         ("4/0Abc", "authorization_code", "id-1", "secret-1", google_docs.PLAYGROUND_REDIRECT))
+        import chat
+
+        self.assertEqual(chat.setting("GOOGLE_REFRESH_TOKEN"), "1//new-refresh")
+        page = self.client.get("/settings/google").get_data(as_text=True)
+        self.assertIn("A new refresh token is saved", page)
+        self.assertIn("Google accepts it until", page)
+        self.assertNotIn("1//new-refresh", page)
+
+        # A code Google refuses keeps the old token.
+        with mock.patch("google_docs._token_request",
+                        side_effect=google_docs.GoogleDocsError("Google said: Bad Request (HTTP 400).", 400)):
+            self.client.post("/settings/google/token", data={"_csrf_token": token, "code": "4/0Old"})
+        self.assertEqual(chat.setting("GOOGLE_REFRESH_TOKEN"), "1//new-refresh")
+        self.assertIn("No new refresh token was saved.", self.client.get("/settings/google").get_data(as_text=True))
+
+        # Test the connection asks for an access token with the saved refresh token.
+        with mock.patch("google_docs._token_request", return_value=answer) as call:
+            self.client.post("/settings/google/test", data={"_csrf_token": token})
+        self.assertEqual(call.call_args[0][0]["refresh_token"], "1//new-refresh")
+        self.assertIn("good for 59 minutes", self.client.get("/settings/google").get_data(as_text=True))
+        with mock.patch("google_docs._token_request",
+                        side_effect=google_docs.GoogleDocsError("Google said: Token has been expired.", 400)):
+            self.client.post("/settings/google/test", data={"_csrf_token": token})
+        self.assertIn("get a new one below", self.client.get("/settings/google").get_data(as_text=True))
+
+        # Typing a refresh token by hand forgets the old end date.
+        self.client.post("/settings/google", data={"_csrf_token": token, "GOOGLE_REFRESH_TOKEN": "1//typed"})
+        self.assertIn("When it ends is not known.", self.client.get("/settings/google").get_data(as_text=True))
+
+    def test_google_refresh_token_needs_an_administrator(self):
+        token = self._csrf()
+        self.client.post("/settings/google", data={"_csrf_token": token, "GOOGLE_CLIENT_ID": "id-1",
+                                                   "GOOGLE_CLIENT_SECRET": "secret-1"})
+        member_id = self.app.extensions["users"].add("member", "member-password")
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = member_id
+        with mock.patch("google_docs._token_request") as call:
+            response = self.client.post("/settings/google/token", data={"_csrf_token": token, "code": "4/0x"})
+        self.assertEqual(response.status_code, 403)
+        call.assert_not_called()
+
     def test_support_page_reads_like_a_helpdesk(self):
         # Request #42: ticket numbers, a progress line, a table of facts, search and filters, and a stepped form.
         token = self._csrf()

@@ -16,6 +16,11 @@ import urllib.parse
 import urllib.request
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+# Request #52: get a new refresh token in the app, the way the OAuth 2.0 Playground does. Google sends the
+# person back to the Playground's address (already allowed for the OAuth client), with the code to paste.
+AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+PLAYGROUND_REDIRECT = "https://developers.google.com/oauthplayground"
+SCOPE = "https://www.googleapis.com/auth/drive.file"
 UPLOAD_URL = ("https://www.googleapis.com/upload/drive/v3/files"
               "?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink")
 UPDATE_URL = ("https://www.googleapis.com/upload/drive/v3/files/{file_id}"
@@ -60,13 +65,55 @@ def _call(request):
         raise GoogleDocsError("Google sent an answer the app could not read.") from None
 
 
-def access_token(client_id, client_secret, refresh_token):
-    data = urllib.parse.urlencode({"client_id": client_id, "client_secret": client_secret,
-                                   "refresh_token": refresh_token, "grant_type": "refresh_token"}).encode()
-    token = _call(urllib.request.Request(TOKEN_URL, data=data, method="POST")).get("access_token")
-    if not token:
+def _token_request(fields):
+    data = urllib.parse.urlencode(fields).encode()
+    return _call(urllib.request.Request(
+        TOKEN_URL, data=data, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"}))
+
+
+def refresh(client_id, client_secret, refresh_token):
+    """Google's answer to the refresh token: access_token, expires_in, scope and token_type."""
+    answer = _token_request({"client_id": client_id, "client_secret": client_secret,
+                             "refresh_token": refresh_token, "grant_type": "refresh_token"})
+    if not answer.get("access_token"):
         raise GoogleDocsError("Google did not give the app access. Check the Google Docs settings.")
-    return token
+    return answer
+
+
+def access_token(client_id, client_secret, refresh_token):
+    return refresh(client_id, client_secret, refresh_token)["access_token"]
+
+
+def authorization_url(client_id, redirect_uri=PLAYGROUND_REDIRECT, scope=SCOPE):
+    """Google's sign-in page that asks to allow the app and then sends an authorization code to redirect_uri."""
+    return AUTH_URL + "?" + urllib.parse.urlencode({
+        "client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": scope,
+        "access_type": "offline", "prompt": "consent",
+    })
+
+
+def parse_code(text):
+    """The authorization code from what someone pasted: the code itself, the address Google sent them to,
+    or a Playground request body (code=4%2F0A…&…)."""
+    text = (text or "").strip()
+    if "code=" in text:
+        query = text.split("?", 1)[1] if "?" in text else text
+        query = query.split("#", 1)[0]
+        return (urllib.parse.parse_qs(query).get("code") or [""])[0].strip()
+    return urllib.parse.unquote(text) if "%" in text else text
+
+
+def exchange_code(client_id, client_secret, code, redirect_uri=PLAYGROUND_REDIRECT):
+    """Swap an authorization code for tokens (grant_type=authorization_code); Google's answer, which has
+    refresh_token, access_token, expires_in, scope and, while the app is in Testing, refresh_token_expires_in."""
+    if not code:
+        raise GoogleDocsError("Paste the authorization code Google gave you.")
+    answer = _token_request({"code": code, "redirect_uri": redirect_uri, "client_id": client_id,
+                             "client_secret": client_secret, "scope": "", "grant_type": "authorization_code"})
+    if not answer.get("refresh_token"):
+        raise GoogleDocsError("Google gave no refresh token. Open the sign-in link again and press Allow, "
+                              "then paste the new code.")
+    return answer
 
 
 def _connect(setting):

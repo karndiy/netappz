@@ -142,8 +142,8 @@ SETTING_GROUPS = [
             },
             {
                 "name": "GOOGLE_REFRESH_TOKEN", "label": "Refresh token", "secret": True,
-                "help": "From the OAuth 2.0 Playground with your own client ID and the scope "
-                        "https://www.googleapis.com/auth/drive.file.",
+                "help": "Get one with Refresh token below (or from the OAuth 2.0 Playground with your own client ID "
+                        "and the scope https://www.googleapis.com/auth/drive.file).",
             },
             {
                 "name": "GOOGLE_DRIVE_FOLDER", "label": "Drive folder ID",
@@ -269,7 +269,7 @@ TELEGRAM_USERS = re.compile(r"-?\d+(,-?\d+)*")
 # The Help page: how to use each part of the app, in plain words. Keep it in step with the app:
 # with every update, change the topics that update touches (or add one for a new page), then set
 # HELP_VERSION to the new version. A test fails until HELP_VERSION matches the newest entry below.
-HELP_VERSION = "1.76.0"
+HELP_VERSION = "1.77.0"
 HELP_TOPICS = [
     {
         "key": "start", "title": "Getting started", "icon": "👋", "endpoint": None,
@@ -403,6 +403,7 @@ HELP_TOPICS = [
         "admin": [
             "Administrators are told about every new job, can edit any job (even a finished one), can mark any job as done or hand it back, and can remove any job.",
             "To turn on Google Docs, open Settings → Google Docs and fill in an OAuth client ID and secret from the Google Cloud console (with the Google Drive API on, and the Google Sheets API for colors in the Google Sheet) and a refresh token for the drive.file scope, for example from the OAuth 2.0 Playground. A Drive folder ID is optional.",
+            "To get a new refresh token, open Settings → Google Docs → Refresh token: press Sign in with Google, press Allow, then paste the authorization code (or the whole address) from the OAuth 2.0 Playground and press Get refresh token. The page shows when Google stops accepting it (7 days while the OAuth app is in Testing); Test the connection checks it.",
         ],
     },
     {
@@ -496,6 +497,15 @@ HELP_TOPICS = [
 
 # Patch notes, newest first. Add an entry for every change, and update HELP_TOPICS (above) to match.
 UPDATE_LOG = [
+    {
+        "version": "1.77.0",
+        "date": "2026-11-30",
+        "changes": [
+            "Administrators can get a new Google refresh token inside the app, like the OAuth 2.0 Playground (request #52: OAuth 2.0 Playground to update the refresh token of the support system).",
+            "Settings → Google Docs → Refresh token: press Sign in with Google, press Allow, paste the authorization code and press Get refresh token. It is saved and used straight away.",
+            "The page shows when the token was saved and when Google stops accepting it (7 days while the OAuth app is in Testing), and Test the connection checks it.",
+        ],
+    },
     {
         "version": "1.76.0",
         "date": "2026-11-25",
@@ -6989,8 +6999,10 @@ def create_app(test_config=None):
             return {"groups": settings_view(values, errors, section), "chat_errors": chat_error_log.entries(),
                     "error_sources": CHAT_ERROR_SOURCES, "error_keep_days": CHAT_ERROR_KEEP_DAYS,
                     "errors_today": chat_error_log.count_since(24)}
-        if section in ("telegram", "google"):
+        if section == "telegram":
             return {"groups": settings_view(values, errors, section)}
+        if section == "google":
+            return {"groups": settings_view(values, errors, section), "google_token": google_token_status()}
         if section == "users":
             return {"users": user_store.all(), "signup_mode": signup_mode(), "signup_modes": SIGNUP_MODES,
                     "post_counts": feed_store.post_counts()}
@@ -7050,9 +7062,85 @@ def create_app(test_config=None):
             flash("Nothing was saved. Fix the highlighted settings and try again.", "error")
             values = {name: request.form.get(name, "") for name, field in fields.items() if not field.get("secret")}
             return render_settings(section, 400, **section_context(section, values, errors))
+        if section == "google" and "GOOGLE_REFRESH_TOKEN" in changes:
+            # Typed in by hand, so how long Google keeps it is unknown.
+            changes.update({"GOOGLE_TOKEN_SAVED": utc_text() if changes["GOOGLE_REFRESH_TOKEN"] else None,
+                            "GOOGLE_TOKEN_EXPIRES": None, "GOOGLE_TOKEN_SCOPE": None})
         settings_store.save(changes)
         flash("Settings saved.", "success")
         return redirect(url_for("settings_section", section=section), code=303)
+
+    # Request #52: get a new Google refresh token here, like the OAuth 2.0 Playground, and test it.
+    def utc_text(moment=None):
+        return (moment or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M:%S")
+
+    def google_token_status():
+        """What the Google Docs page shows about the refresh token: the sign-in link, when it was saved and
+        when Google stops accepting it (Google keeps it 7 days while the OAuth app is in Testing)."""
+        client_id = chat.setting("GOOGLE_CLIENT_ID")
+        saved = settings_store.all()
+        expires = saved.get("GOOGLE_TOKEN_EXPIRES") or ""
+        state = "off"
+        if chat.setting("GOOGLE_REFRESH_TOKEN"):
+            state = "ok"
+            if expires:
+                left = (datetime.strptime(expires, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                        - datetime.now(timezone.utc))
+                state = "expired" if left.total_seconds() <= 0 else "soon" if left < timedelta(days=2) else "ok"
+        return {
+            "ready": bool(client_id and chat.setting("GOOGLE_CLIENT_SECRET")),
+            "auth_url": google_docs.authorization_url(client_id) if client_id else "",
+            "redirect_uri": google_docs.PLAYGROUND_REDIRECT, "scope": google_docs.SCOPE,
+            "state": state, "saved_at": saved.get("GOOGLE_TOKEN_SAVED") or "", "expires_at": expires,
+            "token_scope": saved.get("GOOGLE_TOKEN_SCOPE") or "",
+        }
+
+    def google_redirect():
+        return redirect(url_for("settings_section", section="google", _anchor="google-token"), code=303)
+
+    @app.post("/settings/google/token")
+    def google_token_exchange():
+        """Swap the authorization code from Google's sign-in for a refresh token and save it."""
+        admin_required()
+        client_id, client_secret = chat.setting("GOOGLE_CLIENT_ID"), chat.setting("GOOGLE_CLIENT_SECRET")
+        if not (client_id and client_secret):
+            flash("Save the OAuth client ID and secret first.", "error")
+            return google_redirect()
+        code = google_docs.parse_code(request.form.get("code", "")[:4000])
+        try:
+            answer = google_docs.exchange_code(client_id, client_secret, code)
+        except google_docs.GoogleDocsError as error:
+            flash(f"No new refresh token was saved. {error}", "error")
+            return google_redirect()
+        now = datetime.now(timezone.utc)
+        lasts = answer.get("refresh_token_expires_in")
+        expires = utc_text(now + timedelta(seconds=int(lasts))) if str(lasts or "").isdigit() else None
+        settings_store.save({"GOOGLE_REFRESH_TOKEN": answer["refresh_token"], "GOOGLE_TOKEN_SAVED": utc_text(now),
+                             "GOOGLE_TOKEN_EXPIRES": expires, "GOOGLE_TOKEN_SCOPE": answer.get("scope") or None})
+        activity_log.add(g.user["id"], "support", "got a new Google refresh token", answer.get("scope") or "")
+        flash("A new refresh token is saved and Google Docs uses it now"
+              + (f". Google accepts it until {expires[:16]} UTC; get a new one before then." if expires else "."),
+              "success")
+        return google_redirect()
+
+    @app.post("/settings/google/test")
+    def google_token_test():
+        """Ask Google for an access token with the saved refresh token and say how it went."""
+        admin_required()
+        if not google_docs.configured(chat.setting):
+            flash("Google Docs isn't connected yet: save the client ID and secret and get a refresh token.", "error")
+            return google_redirect()
+        try:
+            answer = google_docs.refresh(*(chat.setting(name) for name in google_docs.SETTINGS))
+        except google_docs.GoogleDocsError as error:
+            hint = " The refresh token has expired or was taken back: get a new one below." if error.status in (
+                400, 401) else ""
+            flash(f"The test failed. {error}{hint}", "error")
+            return google_redirect()
+        minutes = int(answer.get("expires_in") or 0) // 60
+        flash(f"Google Docs is connected: Google gave an access token good for {minutes} minutes"
+              + (f" ({answer['scope']})." if answer.get("scope") else "."), "success")
+        return google_redirect()
 
     @app.post("/settings/ai/test")
     def chat_test():
