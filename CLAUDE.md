@@ -39,6 +39,8 @@ Without `DATABASE_URL` the app falls back to SQLite under `instance/` (used by t
    Check the newest version first; the worker may have just used the next number.
 3. **Help page**: edit the `HELP_TOPICS` entries the change touches (add a topic for a new page)
    and set `HELP_VERSION` to the new version. A test fails until it matches `UPDATE_LOG`.
+   Make the same change in Thai in `HELP_TOPICS_TH` (same topics, same number of steps and admin
+   notes; a test checks). New page labels go in `TRANSLATIONS` with every language.
 4. **Tests**: add/update tests in `test_app.py`, then run (all must pass):
    ```sh
    docker run --rm -u root -v "$PWD:/app" -w /app network-files \

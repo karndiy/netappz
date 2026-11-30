@@ -3109,7 +3109,26 @@ class FileManagerTests(unittest.TestCase):
                          "Update HELP_TOPICS for this change, then set HELP_VERSION to the new version.")
         page = self.client.get("/help").get_data(as_text=True)
         self.assertIn('class="sidebar-link" href="/help" title="ช่วยเหลือ" aria-current="page"', page)
+        # Thai is the main language, so Help starts in Thai, every topic included.
+        self.assertIn(f"ข้อมูลเป็นปัจจุบันถึงเวอร์ชัน {app_module.APP_VERSION}", page)
+        self.assertIn("<h3>สำหรับผู้ดูแลระบบ</h3>", page)
+        self.assertIn(">เปิดไฟล์<", page)
+        for topic in app_module.HELP_TOPICS:
+            thai = app_module.HELP_TOPICS_TH[topic["key"]]
+            self.assertEqual((len(thai["steps"]), len(thai.get("admin", []))),
+                             (len(topic["steps"]), len(topic.get("admin", []))),
+                             f"Translate the {topic['key']} help topic in HELP_TOPICS_TH too.")
+            self.assertIn(f"<h2>{escape(thai['title'])}</h2>", page)
+            for step in thai["steps"] + thai.get("admin", []):
+                self.assertRegex(step, "[\u0e00-\u0e7f]")
+                self.assertIn(str(escape(step)), page)
+        self.assertEqual(set(app_module.HELP_TOPICS_TH), {topic["key"] for topic in app_module.HELP_TOPICS})
+
+        # The rest of this test reads the English help.
+        self.client.post("/settings/appearance/language", data={"_csrf_token": self._csrf(), "language": "en"})
+        page = self.client.get("/help").get_data(as_text=True)
         self.assertIn(f"Up to date with version {app_module.APP_VERSION}", page)
+        self.assertNotIn("สำหรับผู้ดูแลระบบ", page)
         # Every page in the side menu and every Settings category has its help.
         menu = self.client.get("/").get_data(as_text=True).split('<nav class="sidebar-nav"')[1].split("</nav>")[0]
         for href in re.findall(r'class="sidebar-link" href="([^"]+)"', menu):
@@ -3124,7 +3143,7 @@ class FileManagerTests(unittest.TestCase):
         self.assertIn("watermark", page)
         # What's new shows the newest patch notes, linked to the Update log.
         latest = app_module.UPDATE_LOG[0]
-        self.assertIn(f"What's new in version {latest['version']}", page)
+        self.assertIn(str(escape(f"What's new in version {latest['version']}")), page)
         for change in latest["changes"]:
             self.assertIn(str(escape(change)), page)
         self.assertIn(f'href="/updates?q={latest["version"]}"', page)

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Help · Network Files</title>
+  <title>{{ t("Help") }} · Network Files</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -11,12 +11,12 @@
   <main class="container">
     <section class="heading">
       <div>
-        <h1>Help</h1>
-        <p class="page-description">How to use each part of Network Files, step by step. Up to date with version {{ help_version }}.</p>
+        <h1>{{ t("Help") }}</h1>
+        <p class="page-description">{{ t("How to use each part of Network Files, step by step. Up to date with version {version}.", version=help_version) }}</p>
       </div>
     </section>
 
-    <nav class="request-filters help-contents" aria-label="Help topics">
+    <nav class="request-filters help-contents" aria-label="{{ t('Help topics') }}">
       {% for topic in topics %}
         <a href="#help-{{ topic.key }}">{{ topic.icon }} {{ topic.title }}</a>
       {% endfor %}
@@ -26,14 +26,14 @@
       <div class="help-card-head">
         <span class="mission-stat-icon" aria-hidden="true">✨</span>
         <div>
-          <h2>What's new in version {{ latest.version }}</h2>
+          <h2>{{ t("What's new in version {version}", version=latest.version) }}</h2>
           <p class="mission-text">{{ latest.date }}</p>
         </div>
       </div>
       <ul class="help-steps">
         {% for change in latest.changes %}<li>{{ change }}</li>{% endfor %}
       </ul>
-      <a class="button secondary help-open" href="{{ url_for('updates', q=latest.version) }}">See all patch notes</a>
+      <a class="button secondary help-open" href="{{ url_for('updates', q=latest.version) }}">{{ t("See all patch notes") }}</a>
     </section>
 
     <ul class="card-grid help-grid">
@@ -51,12 +51,12 @@
           </ol>
           {% if topic.admin %}
             <div class="help-admin">
-              <h3>For administrators</h3>
+              <h3>{{ t("For administrators") }}</h3>
               <ul>{% for step in topic.admin %}<li>{{ step }}</li>{% endfor %}</ul>
             </div>
           {% endif %}
           {% if topic.endpoint %}
-            <a class="button secondary help-open" href="{{ url_for(topic.endpoint) }}">Open {{ topic.title }}</a>
+            <a class="button secondary help-open" href="{{ url_for(topic.endpoint) }}">{{ t("Open {name}", name=topic.title) }}</a>
           {% endif %}
         </li>
       {% endfor %}
