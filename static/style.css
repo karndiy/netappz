@@ -473,6 +473,21 @@ select {
 .convert-file-list:empty { display: none; }
 .convert-options { display: flex; flex-wrap: wrap; gap: 12px; }
 .convert-options label { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: 13px; color: var(--mac-text-2); }
+.tts-form { display: flex; flex-direction: column; gap: 14px; margin-top: auto; }
+.tts-text, .tts-file { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: 13px; color: var(--mac-text-2); }
+.tts-text textarea {
+  width: 100%; min-height: 110px; padding: 8px 11px; border: 1px solid var(--mac-border); border-radius: 6px;
+  background: var(--mac-surface); color: var(--mac-text); font-size: 15px; line-height: 1.5; resize: vertical;
+}
+.tts-text textarea:focus { outline: none; border-color: var(--mac-accent); box-shadow: 0 0 0 3px rgb(var(--mac-accent-rgb) / .12); }
+.tts-file input[type="file"] { max-width: 100%; color: var(--mac-text); }
+.tts-result { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tts-result[hidden] { display: none; }
+.tts-result audio { flex: 1 1 240px; max-width: 100%; }
+.tts-form.is-busy .convert-status::before {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;
+  border: 2px solid var(--mac-border); border-top-color: var(--mac-accent); border-radius: 50%; animation: convert-spin .8s linear infinite;
+}
 .convert-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .convert-actions button:disabled { opacity: .6; cursor: progress; }
 .convert-status { font-size: 14px; color: var(--mac-muted); overflow-wrap: anywhere; }
@@ -491,6 +506,7 @@ select {
   .convert-card-head { flex-direction: column; gap: 10px; }
   .convert-options label, .convert-options select { width: 100%; }
   .convert-actions button { width: 100%; }
+  .tts-text textarea { font-size: 16px; }
   select { font-size: 16px; min-height: 44px; }
 }
 

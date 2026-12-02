@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -1110,6 +1111,89 @@ class FileManagerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(b"Choose a file to convert", self.client.get("/convert").data)
         self.assertEqual(self.client.post("/convert/nope", data={"_csrf_token": token}).status_code, 404)
+
+    def _fake_gtts(self, fail=False):
+        # Stands in for the gtts package so tests never call Google.
+        import types
+
+        calls = []
+
+        class FakeTTS:
+            def __init__(self, text, lang="en", slow=False, timeout=None):
+                calls.append({"text": text, "lang": lang, "slow": slow})
+
+            def save(self, path):
+                if fail:
+                    raise RuntimeError("Failed to connect")
+                with open(path, "wb") as handle:
+                    handle.write(b"ID3fake-mp3")
+
+        module = types.ModuleType("gtts")
+        module.gTTS = FakeTTS
+        return mock.patch.dict(sys.modules, {"gtts": module}), calls
+
+    def test_text_to_speech_makes_mp3(self):
+        token = self._csrf()
+        self.assertIn(b"Text to speech (MP3)", self.client.get("/convert").data)
+        patch, calls = self._fake_gtts()
+        with patch:
+            response = self.client.post(
+                "/convert/tts",
+                data={"_csrf_token": token, "text": "  สวัสดีครับ\n  ทุกคน ", "language": "th", "speed": "slow"},
+                content_type="multipart/form-data",
+                headers={"X-Requested-With": "fetch"},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.mimetype, "audio/mpeg")
+            self.assertEqual(response.data, b"ID3fake-mp3")
+            self.assertIn("speech.mp3", response.headers["Content-Disposition"])
+            response.close()
+            self.assertEqual(calls[-1], {"text": "สวัสดีครับ ทุกคน", "lang": "th", "slow": True})
+
+            # A Thai Windows (TIS-620) .txt file works too, and names the MP3.
+            response = self.client.post(
+                "/convert/tts",
+                data={"_csrf_token": token, "text": "", "language": "xx",
+                      "files": (io.BytesIO("ข่าวประจำวัน".encode("cp874")), "ข่าว.txt")},
+                content_type="multipart/form-data",
+                headers={"X-Requested-With": "fetch"},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("filename*=UTF-8''%E0%B8%82", response.headers["Content-Disposition"])
+            response.close()
+            self.assertEqual(calls[-1], {"text": "ข่าวประจำวัน", "lang": "th", "slow": False})
+
+            # Empty, too long, or not a text file are refused without calling Google.
+            for data, message in (
+                ({"text": "   "}, "Type or paste some text"),
+                ({"text": "a" * 5001}, "up to 5,000 characters"),
+                ({"text": "", "files": (io.BytesIO(b"%PDF"), "doc.pdf")}, "is not a text (.txt) file"),
+            ):
+                response = self.client.post(
+                    "/convert/tts", data={"_csrf_token": token, **data},
+                    content_type="multipart/form-data", headers={"X-Requested-With": "fetch"},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(message, response.get_json()["error"])
+            self.assertEqual(len(calls), 2)
+
+        # No internet: a readable error, logged as failed.
+        patch, calls = self._fake_gtts(fail=True)
+        with patch:
+            response = self.client.post(
+                "/convert/tts", data={"_csrf_token": token, "text": "hello"},
+                content_type="multipart/form-data", headers={"X-Requested-With": "fetch"},
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("internet connection", response.get_json()["error"])
+        entries = self.app.extensions["convert_log"].entries(self.admin_id)
+        # Newest first: no internet, too long, the .txt file, the typed text.
+        self.assertEqual([(entry["tool"], entry["ok"]) for entry in entries],
+                         [("tts", 0), ("tts", 0), ("tts", 1), ("tts", 1)])
+        self.assertEqual(entries[2]["files"], "ข่าว.txt")
+        self.assertEqual(entries[2]["result"], "ข่าว.mp3")
+        self.assertEqual(entries[3]["files"], "Text: สวัสดีครับ ทุกคน")
+        self.assertIn("Text to speech", self.client.get("/convert/log").get_data(as_text=True))
 
     def test_convert_log_is_per_user_and_deletable(self):
         token = self._csrf()

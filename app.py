@@ -289,7 +289,7 @@ TELEGRAM_USERS = re.compile(r"-?\d+(,-?\d+)*")
 # The Help page: how to use each part of the app, in plain words. Keep it in step with the app:
 # with every update, change the topics that update touches (or add one for a new page), then set
 # HELP_VERSION to the new version. A test fails until HELP_VERSION matches the newest entry below.
-HELP_VERSION = "1.79.0"
+HELP_VERSION = "1.80.0"
 HELP_TOPICS = [
     {
         "key": "start", "title": "Getting started", "icon": "👋", "endpoint": None,
@@ -374,11 +374,12 @@ HELP_TOPICS = [
     },
     {
         "key": "convert", "title": "Convert", "icon": "🔄", "endpoint": "convert_page",
-        "summary": "Change files from one type to another, merge PDFs and edit PDFs.",
+        "summary": "Change files from one type to another, merge PDFs, edit PDFs and turn text into speech.",
         "steps": [
             "Word to PDF and PDF to Word: choose or drop a file and press Convert; the result downloads. PDF to Word reads Thai and English, including scanned pages; choose whether scanned pages are read automatically, always or never.",
             "Image to PDF puts several pictures into one PDF. PDF to Image saves each page as PNG or JPG (a ZIP when there is more than one page).",
             "Merge PDFs joins up to 50 PDFs. Drag them, or use the arrows, to set the order.",
+            "Text to speech (MP3) reads Thai or English text aloud: type or paste up to 5,000 characters, or choose a .txt file, pick the language and speed, and press Make MP3. Listen on the page or download the MP3. It uses Google's voices, so the server needs internet.",
             "Edit PDF opens a PDF in the editor: change text, add text, pictures, a signature, shapes and comments, cover or redact content, add a watermark or page numbers, and rotate, reorder or delete pages. Undo and redo are there too, and your edits are kept for 12 hours if the page reloads. Download the result or save it into Files.",
             "The Conversion log lists what you converted and whether it worked. Delete single entries or clear it.",
         ],
@@ -603,11 +604,12 @@ HELP_TOPICS_TH = {
     },
     "convert": {
         "title": "แปลงไฟล์",
-        "summary": "แปลงไฟล์จากชนิดหนึ่งเป็นอีกชนิด รวม PDF และแก้ไข PDF",
+        "summary": "แปลงไฟล์จากชนิดหนึ่งเป็นอีกชนิด รวม PDF แก้ไข PDF และแปลงข้อความเป็นเสียง",
         "steps": [
             "Word to PDF และ PDF to Word: เลือกหรือลากไฟล์มาวางแล้วกด Convert ผลลัพธ์จะดาวน์โหลดเอง PDF to Word อ่านได้ทั้งภาษาไทยและอังกฤษ รวมถึงหน้าที่สแกนมา เลือกได้ว่าจะอ่านหน้าสแกนแบบอัตโนมัติ ทุกครั้ง หรือไม่อ่านเลย",
             "Image to PDF รวมรูปหลายรูปเป็น PDF เดียว PDF to Image บันทึกแต่ละหน้าเป็น PNG หรือ JPG (ได้เป็น ZIP เมื่อมีมากกว่าหนึ่งหน้า)",
             "Merge PDFs รวม PDF ได้สูงสุด 50 ไฟล์ ลากหรือกดลูกศรเพื่อจัดลำดับ",
+            "Text to speech (MP3) อ่านข้อความภาษาไทยหรืออังกฤษออกเสียง: พิมพ์หรือวางข้อความได้สูงสุด 5,000 ตัวอักษร หรือเลือกไฟล์ .txt เลือกภาษาและความเร็ว แล้วกด Make MP3 ฟังบนหน้าเว็บหรือดาวน์โหลด MP3 ได้ ใช้เสียงของ Google จึงต้องให้เซิร์ฟเวอร์ต่ออินเทอร์เน็ต",
             "Edit PDF เปิด PDF ในตัวแก้ไข: แก้ข้อความ เพิ่มข้อความ รูปภาพ ลายเซ็น รูปทรง และความคิดเห็น ปิดหรือลบเนื้อหาถาวร (redact) ใส่ลายน้ำหรือเลขหน้า และหมุน จัดลำดับ หรือลบหน้า มีปุ่มเลิกทำและทำซ้ำ และงานแก้ไขจะเก็บไว้ 12 ชั่วโมงแม้หน้าโหลดใหม่ ดาวน์โหลดผลลัพธ์หรือบันทึกเข้าไฟล์ได้",
             "Conversion log แสดงรายการที่คุณแปลงและผลว่าสำเร็จหรือไม่ ลบทีละรายการหรือล้างทั้งหมดได้",
         ],
@@ -747,6 +749,15 @@ HELP_TOPICS_TH = {
 
 # Patch notes, newest first. Add an entry for every change, and update HELP_TOPICS (above) to match.
 UPDATE_LOG = [
+    {
+        "version": "1.80.0",
+        "date": "2026-12-02",
+        "changes": [
+            "New on Convert: Text to speech (MP3) reads Thai or English text aloud and saves it as an MP3 (request #54: upgrade Convert with text to speech to MP3).",
+            "Type or paste up to 5,000 characters, or choose a .txt file. Pick Thai or English and normal or slow speed.",
+            "Listen to the result right on the page, or download the MP3. It shows in your Conversion log like other conversions.",
+        ],
+    },
     {
         "version": "1.79.0",
         "date": "2026-12-02",
@@ -1623,7 +1634,7 @@ CHAT_ERRORS_SHOWN = 50
 CHAT_ERROR_SOURCES = {"web": "Chat page", "telegram": "Telegram", "test": "Connection test"}
 # Convert page: each person's conversion log. Administrators see and can delete everyone's.
 CONVERT_TOOL_NAMES = {"word2pdf": "Word to PDF", "pdf2word": "PDF to Word", "image2pdf": "Image to PDF",
-                      "pdf2image": "PDF to Image", "pdfmerge": "Merge PDFs"}
+                      "pdf2image": "PDF to Image", "pdfmerge": "Merge PDFs", "tts": "Text to speech"}
 CONVERT_LOG_SHOWN = 50
 # Files: who can see a file someone uploaded.
 FILE_VISIBILITIES = {"public": "Public", "private": "Private"}
@@ -7621,7 +7632,8 @@ def create_app(test_config=None):
     def convert_log_context():
         everyone = bool(g.user["is_admin"])
         return {"log_entries": convert_log.entries(None if everyone else g.user["id"]),
-                "log_everyone": everyone, "tool_names": CONVERT_TOOL_NAMES}
+                "log_everyone": everyone, "tool_names": CONVERT_TOOL_NAMES,
+                "tts_max": converters.MAX_TTS_CHARACTERS}
 
     @app.get("/convert")
     def convert_page():
@@ -7728,6 +7740,64 @@ def create_app(test_config=None):
             # Headers are Latin-1 only, so the note travels URL-encoded.
             response.headers["X-Convert-Note"] = quote(note)
         return response
+
+    def read_text_upload(upload):
+        # Text files from Thai Windows PCs are often in TIS-620 (cp874) rather than UTF-8.
+        data = upload.read(converters.MAX_TTS_CHARACTERS * 4 + 4)
+        for encoding in ("utf-8-sig", "utf-16", "cp874"):
+            if encoding == "utf-16" and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
+                continue
+            try:
+                return data.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        return None
+
+    @app.post("/convert/tts")
+    def convert_tts():
+        # Text to speech: typed text, or a .txt file, read aloud into an MP3.
+        wants_json = request.headers.get("X-Requested-With") == "fetch"
+
+        def fail(message, status=400):
+            if wants_json:
+                return jsonify(error=message), status
+            flash(message, "error")
+            return redirect(url_for("convert_page", _anchor="tts"))
+
+        if (request.content_length or 0) > max_convert_bytes:
+            return fail("Text files for speech must be 200 MB or smaller.", 413)
+        text = request.form.get("text", "")
+        upload = request.files.get("files")
+        stem = "speech"
+        file_names = []
+        if not text.strip() and upload and upload.filename:
+            if Path(upload.filename).suffix.lower() != ".txt":
+                return fail(f"“{download_stem(upload.filename)}” is not a text (.txt) file.")
+            stem = download_stem(upload.filename)
+            file_names = [stem + ".txt"]
+            text = read_text_upload(upload)
+            if text is None:
+                return fail("Could not read that text file. Save it as UTF-8 text and try again.")
+        if not file_names:
+            words = " ".join(text.split())
+            file_names = [f"Text: {words[:40]}{'…' if len(words) > 40 else ''}"]
+        language = request.form.get("language", "th")
+        slow = request.form.get("speed") == "slow"
+        with tempfile.TemporaryDirectory(prefix="convert-") as temp_dir:
+            try:
+                result = converters.text_to_mp3(text, Path(temp_dir), language, slow)
+            except converters.ConversionError as error:
+                if text.strip():
+                    convert_log.add(g.user["id"], "tts", file_names, str(error), ok=False)
+                return fail(str(error))
+            output = tempfile.TemporaryFile()
+            with result.open("rb") as handle:
+                shutil.copyfileobj(handle, output)
+            output.seek(0)
+        download_name = f"{stem}.mp3"
+        convert_log.add(g.user["id"], "tts", file_names, download_name)
+        activity_log.add(g.user["id"], "convert", "converted a file", ", ".join(file_names))
+        return send_file(output, as_attachment=True, download_name=download_name, mimetype="audio/mpeg")
 
     def editor_workspace(doc_id):
         folder = pdf_editor.workspace(doc_id)

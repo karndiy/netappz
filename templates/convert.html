@@ -145,6 +145,49 @@
           </form>
         </article>
       {% endfor %}
+
+      <article class="convert-card" id="tts">
+        <div class="convert-card-head">
+          <span class="convert-badge tone-blue" aria-hidden="true">TXT<span class="convert-arrow">→</span>MP3</span>
+          <div>
+            <h2>Text to speech (MP3)</h2>
+            <p>Read Thai or English text aloud and save it as an MP3. Uses Google's voices, so the server needs internet.</p>
+          </div>
+        </div>
+
+        <form class="tts-form" action="{{ url_for('convert_tts') }}" method="post" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <label class="tts-text">Text
+            <textarea name="text" rows="5" maxlength="{{ tts_max }}" placeholder="Type or paste text here" data-tts-text></textarea>
+            <span class="convert-drop-hint"><span data-tts-count>0</span> / {{ "{:,}".format(tts_max) }} characters</span>
+          </label>
+          <label class="tts-file">Or choose a text file (.txt)
+            <input name="files" type="file" accept=".txt,text/plain">
+          </label>
+          <div class="convert-options">
+            <label>Language
+              <select name="language">
+                <option value="th" selected>Thai</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <label>Speed
+              <select name="speed">
+                <option value="normal" selected>Normal</option>
+                <option value="slow">Slow</option>
+              </select>
+            </label>
+          </div>
+          <div class="convert-actions">
+            <button type="submit">Make MP3</button>
+            <span class="convert-status" data-status aria-live="polite"></span>
+          </div>
+          <div class="tts-result" data-tts-result hidden>
+            <audio controls preload="auto" data-tts-audio></audio>
+            <a class="button" href="#" download data-tts-download>Download MP3</a>
+          </div>
+        </form>
+      </article>
     </section>
 
     <section class="convert-log" id="log" aria-labelledby="log-heading" data-log-url="{{ url_for('convert_log_list') }}">
@@ -435,6 +478,64 @@
           });
       });
     });
+
+    // Text to speech: make the MP3, then play it on the page and offer the download.
+    var ttsForm = document.querySelector(".tts-form");
+    if (ttsForm) {
+      var ttsText = ttsForm.querySelector("[data-tts-text]");
+      var ttsCount = ttsForm.querySelector("[data-tts-count]");
+      var ttsFile = ttsForm.querySelector('input[type="file"]');
+      var ttsStatus = ttsForm.querySelector("[data-status]");
+      var ttsButton = ttsForm.querySelector('button[type="submit"]');
+      var ttsResult = ttsForm.querySelector("[data-tts-result]");
+      var ttsAudio = ttsForm.querySelector("[data-tts-audio]");
+      var ttsDownload = ttsForm.querySelector("[data-tts-download]");
+      var ttsUrl = null;
+      function ttsSetStatus(text, tone) {
+        ttsStatus.textContent = text;
+        ttsStatus.className = "convert-status" + (tone ? " " + tone : "");
+      }
+      ttsText.addEventListener("input", function () { ttsCount.textContent = ttsText.value.length; });
+      ttsForm.addEventListener("submit", function (event) {
+        if (!window.fetch || !window.URL || !URL.createObjectURL) return;
+        event.preventDefault();
+        if (!ttsText.value.trim() && !ttsFile.files.length) { ttsSetStatus("Type some text or choose a .txt file first.", "error"); return; }
+        ttsButton.disabled = true;
+        ttsForm.classList.add("is-busy");
+        ttsSetStatus("Making speech…");
+        fetch(ttsForm.action, {
+          method: "POST",
+          body: new FormData(ttsForm),
+          headers: { "X-Requested-With": "fetch" },
+          credentials: "same-origin",
+        })
+          .then(function (response) {
+            if (!response.ok) {
+              return response.json()
+                .catch(function () { return { error: "Text to speech failed (error " + response.status + ")." }; })
+                .then(function (data) { throw new Error(data.error || "Text to speech failed."); });
+            }
+            var name = filenameFrom(response, "speech.mp3");
+            return response.blob().then(function (blob) {
+              if (ttsUrl) URL.revokeObjectURL(ttsUrl);
+              ttsUrl = URL.createObjectURL(blob);
+              ttsAudio.src = ttsUrl;
+              ttsDownload.href = ttsUrl;
+              ttsDownload.download = name;
+              ttsResult.hidden = false;
+              ttsSetStatus("Done: " + name, "success");
+            });
+          })
+          .catch(function (error) {
+            ttsSetStatus(error.message === "Failed to fetch" ? "Could not reach the server." : error.message, "error");
+          })
+          .then(function () {
+            ttsButton.disabled = false;
+            ttsForm.classList.remove("is-busy");
+            refreshLog();
+          });
+      });
+    }
   })();
   </script>
 </body>

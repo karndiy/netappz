@@ -284,3 +284,41 @@ def job_sheet_pdf(title, rows, sections, image=None):
     except Exception:
         raise ConversionError("Could not make the PDF.")
     return output.getvalue()
+
+
+# Text to speech (1.80.0). Google's voices read Thai and English well and give an MP3
+# straight away; offline engines such as eSpeak sound robotic in Thai.
+TTS_LANGUAGES = {"th": "Thai", "en": "English"}
+MAX_TTS_CHARACTERS = 5000
+
+
+def text_to_mp3(text, workdir, language="th", slow=False, name="speech"):
+    text = " ".join((text or "").split())
+    if not text:
+        raise ConversionError("Type or paste some text to read aloud.")
+    if len(text) > MAX_TTS_CHARACTERS:
+        raise ConversionError(
+            f"Text to speech reads up to {MAX_TTS_CHARACTERS:,} characters at a time; "
+            f"this text has {len(text):,}. Split it into parts."
+        )
+    if language not in TTS_LANGUAGES:
+        language = "th"
+    try:
+        from gtts import gTTS
+    except ImportError:
+        raise ConversionError(
+            "Text to speech needs the gTTS package, which is not installed on this server. "
+            "Run the app with Docker to use it."
+        )
+    output = workdir / f"{name}.mp3"
+    try:
+        gTTS(text, lang=language, slow=bool(slow), timeout=30).save(str(output))
+    except Exception as error:
+        # gTTS raises its own errors for network trouble and plain ones for odd input.
+        raise ConversionError(
+            "Could not make the speech: the server could not reach Google's text-to-speech "
+            "service. Check the internet connection and try again."
+        ) from error
+    if not output.exists() or output.stat().st_size == 0:
+        raise ConversionError("Could not make the speech: the result was empty.")
+    return output
