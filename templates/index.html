@@ -158,6 +158,9 @@
                 <a class="drive-menu-item download-link" href="{{ url_for('download', relative=entry.path) }}" data-download="{{ entry.name }}.zip">⬇️ Download ZIP</a>
               {% else %}
                 <a class="drive-menu-item download-link" href="{{ url_for('download', relative=entry.path) }}" data-download="{{ entry.name }}" data-size="{{ entry.size }}">⬇️ Download</a>
+                {% if entry.play_link %}
+                  <button class="drive-menu-item" type="button" data-copy-link="{{ entry.play_link }}">🔗 Copy play link</button>
+                {% endif %}
               {% endif %}
               {% if query and entry.location != current %}
                 <a class="drive-menu-item" href="{{ url_for('index', path=entry.location or None) }}">📍 Show file location</a>
@@ -211,6 +214,13 @@
         <div class="drive-info-preview kind-{{ info.kind }}">
           {% if info.thumb %}
             <img src="{{ info.thumb }}" alt="Preview of {{ info.name }}">
+          {% elif info.media == 'video' %}
+            <video src="{{ url_for('mediaz_play', relative=info.path) }}" controls preload="metadata" playsinline></video>
+          {% elif info.media == 'audio' %}
+            <div class="drive-info-audio">
+              <span aria-hidden="true">{{ info.icon }}</span>
+              <audio src="{{ url_for('mediaz_play', relative=info.path) }}" controls preload="metadata"></audio>
+            </div>
           {% else %}
             <span aria-hidden="true">{{ info.icon }}</span>
           {% endif %}
@@ -234,6 +244,21 @@
             <dt>Owner</dt><dd>{{ 'me' if info.mine else info.owner or '—' }}</dd>
             <dt>Who can see</dt><dd>{{ '🔒 Private: only the owner and administrators' if info.private else '🌐 Everyone' }}</dd>
             <dt>Downloads</dt><dd>{{ "{:,}".format(info.downloads) }}</dd>
+          {% endif %}
+          {% if info.media %}
+            {# Request #53: a link that plays on any PC on the network, without signing in. #}
+            <dt>Play link</dt>
+            <dd>
+              {% if info.play_link %}
+                <span class="drive-info-link">
+                  <input type="text" readonly value="{{ info.play_link }}" aria-label="Play link for {{ info.name }}" onfocus="this.select()">
+                  <button class="secondary" type="button" data-copy-link="{{ info.play_link }}">Copy</button>
+                </span>
+                <small>Anyone on the network can play it with this link, without signing in.</small>
+              {% else %}
+                <small>Make the file public to get a link that plays without signing in.</small>
+              {% endif %}
+            </dd>
           {% endif %}
         </dl>
         <div class="drive-info-actions">
@@ -448,6 +473,32 @@
         var input = document.getElementById("files");
         try { input.files = event.dataTransfer.files; } catch (error) { return; }
         if (input.files.length) uploadWithProgress(input.files);
+      });
+
+      // Copy play link (1.79.0). The app runs on plain http, where navigator.clipboard is often
+      // missing, so fall back to copying from a hidden text box.
+      document.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-copy-link]");
+        if (!button) return;
+        var text = button.dataset.copyLink, label = button.textContent;
+        function done(ok) {
+          button.textContent = ok ? "✅ Copied" : "Copy failed";
+          setTimeout(function () { button.textContent = label; }, 1500);
+        }
+        function fallback() {
+          var box = document.createElement("textarea");
+          box.value = text; box.setAttribute("readonly", ""); box.style.position = "fixed"; box.style.opacity = "0";
+          document.body.appendChild(box); box.select();
+          var ok = false;
+          try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+          box.remove(); done(ok);
+          if (!ok) window.prompt("Copy this link:", text);
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+        } else {
+          fallback();
+        }
       });
     })();
   </script>

@@ -289,7 +289,7 @@ TELEGRAM_USERS = re.compile(r"-?\d+(,-?\d+)*")
 # The Help page: how to use each part of the app, in plain words. Keep it in step with the app:
 # with every update, change the topics that update touches (or add one for a new page), then set
 # HELP_VERSION to the new version. A test fails until HELP_VERSION matches the newest entry below.
-HELP_VERSION = "1.78.0"
+HELP_VERSION = "1.79.0"
 HELP_TOPICS = [
     {
         "key": "start", "title": "Getting started", "icon": "👋", "endpoint": None,
@@ -337,6 +337,7 @@ HELP_TOPICS = [
             "Files you upload are yours: the Owner column says me, and each file shows how many times it was downloaded. 🔒 Private marks private files.",
             "Click a file to download it. The ⋮ button on each item has Details, Download (a ZIP for folders, without other people's private files), Make private or Make public, Rename and Delete.",
             "Pictures show a small preview instead of an icon, in both the list and the grid. ⋮ → Details opens a panel with a bigger preview and the file's type, size, picture size in pixels, when a photo was taken and on what camera (if the photo says so), last modified, folder, owner, who can see it and downloads. For a folder it says how many folders and files are inside. ✕ or Escape closes it.",
+            "Songs and videos (like MP3 and MP4) play right in the Details panel. Public ones also get a play link: ⋮ → Copy play link, or Copy in Details. Anyone on the network can open the link (like /down/play/sound.mp3) in a browser or a player such as VLC, even on a PC that isn't signed in. Private files have no link.",
             "Only the person who uploaded a file (or an administrator) can rename or delete it. Delete asks you to confirm first, and can't be undone.",
             "On a phone the list shows just the names, with the date and size underneath, and the grid shows two cards across.",
         ],
@@ -565,6 +566,7 @@ HELP_TOPICS_TH = {
             "ไฟล์ที่คุณอัปโหลดเป็นของคุณ: คอลัมน์ Owner จะแสดงว่า me และแต่ละไฟล์บอกจำนวนครั้งที่ถูกดาวน์โหลด 🔒 Private หมายถึงไฟล์ส่วนตัว",
             "กดไฟล์เพื่อดาวน์โหลด ปุ่ม ⋮ ของแต่ละรายการมี Details, Download (โฟลเดอร์จะได้เป็น ZIP โดยไม่รวมไฟล์ส่วนตัวของคนอื่น), Make private หรือ Make public, Rename และ Delete",
             "รูปภาพจะแสดงภาพตัวอย่างเล็ก ๆ แทนไอคอน ทั้งแบบรายการและแบบการ์ด ⋮ → Details เปิดแผงที่มีภาพตัวอย่างใหญ่ขึ้น พร้อมชนิดไฟล์ ขนาด ขนาดภาพเป็นพิกเซล วันที่ถ่ายและกล้องที่ใช้ (ถ้ารูปมีข้อมูลนี้) วันที่แก้ไขล่าสุด โฟลเดอร์ เจ้าของ ใครเห็นได้ และจำนวนดาวน์โหลด สำหรับโฟลเดอร์จะบอกจำนวนโฟลเดอร์และไฟล์ข้างใน กด ✕ หรือ Escape เพื่อปิด",
+            "เพลงและวิดีโอ (เช่น MP3 และ MP4) เล่นได้เลยในแผง Details ไฟล์สาธารณะยังมีลิงก์สำหรับเล่นด้วย: ⋮ → Copy play link หรือปุ่ม Copy ใน Details ใครก็ได้ในเครือข่ายเปิดลิงก์นี้ (เช่น /down/play/sound.mp3) ในเบราว์เซอร์หรือโปรแกรมอย่าง VLC ได้ แม้เครื่องนั้นไม่ได้เข้าสู่ระบบ ไฟล์ส่วนตัวจะไม่มีลิงก์",
             "เฉพาะคนที่อัปโหลดไฟล์ (หรือผู้ดูแลระบบ) เท่านั้นที่เปลี่ยนชื่อหรือลบได้ การลบจะถามยืนยันก่อน และย้อนกลับไม่ได้",
             "บนโทรศัพท์ รายการจะแสดงแค่ชื่อ โดยมีวันที่และขนาดอยู่ด้านล่าง และแบบการ์ดจะแสดงแถวละสองใบ",
         ],
@@ -745,6 +747,15 @@ HELP_TOPICS_TH = {
 
 # Patch notes, newest first. Add an entry for every change, and update HELP_TOPICS (above) to match.
 UPDATE_LOG = [
+    {
+        "version": "1.79.0",
+        "date": "2026-12-02",
+        "changes": [
+            "Songs and videos in Files (MP3, MP4 and more) now play right in the Details panel (request #53: upgrade Files for media files).",
+            "Public songs and videos get a play link, like /down/play/sound.mp3: ⋮ → Copy play link, or Copy in Details.",
+            "Anyone on the network can open a play link in a browser or a player such as VLC, even on a PC that isn't signed in. Private files never get a link.",
+        ],
+    },
     {
         "version": "1.78.0",
         "date": "2026-11-30",
@@ -3881,7 +3892,8 @@ def create_app(test_config=None):
 
     # ---------------------------------------------------------------- sign-in
 
-    PUBLIC_ENDPOINTS = {"static", "healthz", "login", "setup", "register"}
+    # public_play: songs and videos anyone on the LAN can open by link, without signing in (1.79.0).
+    PUBLIC_ENDPOINTS = {"static", "healthz", "login", "setup", "register", "public_play"}
     failed_logins = {}  # address -> times of recent failed sign-ins
     signups = {}  # address -> times of recent sign-ups
 
@@ -4299,6 +4311,8 @@ def create_app(test_config=None):
             "private": bool(meta and meta["visibility"] == "private"),
             "downloads": meta["downloads"] if meta else 0,
             "thumb": None,
+            "media": kind if kind in ("audio", "video") and target.is_file() else None,
+            "play_link": play_link(relative, target, meta),
         }
         if target.is_dir():
             children = [child for child in target.iterdir() if not child.is_symlink()]
@@ -4310,6 +4324,28 @@ def create_app(test_config=None):
             details.update(picture_details(target))
             details["thumb"] = url_for("file_thumb", relative=relative, size="large", v=int(stat.st_mtime))
         return details
+
+    def play_link(relative, target, meta):
+        """The no-sign-in address of a public song or video (request #53), else None."""
+        if not (target.is_file() and file_kind(target) in ("audio", "video")):
+            return None
+        if meta is not None and meta["visibility"] == "private":
+            return None
+        return url_for("public_play", relative=relative, _external=True)
+
+    @app.get("/down/play/<path:relative>")
+    def public_play(relative):
+        """Plays a public song or video for anyone with the link, even on a PC that isn't signed in.
+        Only audio and video, and never private files, so the link can't open anything else."""
+        target = resolve_path(relative)
+        relative = normalized_relative(relative)
+        if not target.is_file() or file_kind(target) not in ("audio", "video"):
+            abort(404)
+        meta = file_store.get(relative)
+        if meta is not None and meta["visibility"] == "private":
+            abort(404)
+        # Inline with ranges, so a browser or a player like VLC can stream it and jump around.
+        return send_file(target, mimetype=MEDIAZ_TYPES.get(target.suffix.lower()), conditional=True)
 
     @app.get("/files/thumb/<path:relative>")
     def file_thumb(relative):
@@ -4392,6 +4428,7 @@ def create_app(test_config=None):
                     "can_share": item.is_file() and file_shareable(meta),
                     "thumb": url_for("file_thumb", relative=item_relative, v=int(stat.st_mtime))
                     if item.is_file() and file_has_thumb(item) else None,
+                    "play_link": play_link(item_relative, item, meta),
                 }
             )
         sort_keys = {"name": lambda e: e["name"].casefold(), "modified": lambda e: e["mtime"],

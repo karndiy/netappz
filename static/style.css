@@ -344,6 +344,11 @@ small { display: block; margin-top: 9px; color: var(--mac-muted); }
 .drive-info-close:hover { background: var(--mac-fill); text-decoration: none; }
 .drive-info-preview { display: grid; min-height: 160px; place-items: center; border-radius: var(--mac-radius-lg); background: var(--mac-fill); font-size: 64px; overflow: hidden; }
 .drive-info-preview img { display: block; max-width: 100%; max-height: 320px; object-fit: contain; }
+.drive-info-preview video { display: block; width: 100%; max-height: 320px; background: #000; }
+.drive-info-audio { display: grid; gap: 12px; justify-items: center; width: 100%; padding: 16px; }
+.drive-info-audio audio { width: 100%; }
+.drive-info-link { display: flex; gap: 6px; margin-bottom: 4px; }
+.drive-info-link input { flex: 1; min-width: 0; font-size: 13px; }
 .drive-info-data { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 14px; }
 .drive-info-data dt { color: var(--mac-text-2); }
 .drive-info-data dd { margin: 0; overflow-wrap: anywhere; }

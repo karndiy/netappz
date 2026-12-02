@@ -2963,6 +2963,60 @@ class FileManagerTests(unittest.TestCase):
         page = self.client.get("/mediaz").get_data(as_text=True)
         self.assertIn('id="mediaz-empty">No songs or videos yet', page)
 
+    def test_files_media_play_in_details_and_by_link_without_signing_in(self):
+        token = self._csrf()
+        (self.root / "music").mkdir()
+        (self.root / "music" / "sound.mp3").write_bytes(b"0123456789")
+        (self.root / "Clip.mp4").write_bytes(b"video")
+        (self.root / "readme.txt").write_text("not media")
+        self.client.post("/upload", data={"_csrf_token": token, "path": "", "visibility": "private",
+                                          "files": (io.BytesIO(b"mine"), "Secret.mp3")},
+                         content_type="multipart/form-data")
+
+        # Request #53: public songs and videos get a play link in the ⋮ menu; private ones and other files don't.
+        page = self.client.get("/files?path=music").get_data(as_text=True)
+        self.assertIn('data-copy-link="http://localhost/down/play/music/sound.mp3"', page)
+        page = self.client.get("/files").get_data(as_text=True)
+        self.assertIn('data-copy-link="http://localhost/down/play/Clip.mp4"', page)
+        self.assertNotIn("/down/play/Secret.mp3", page)
+        self.assertNotIn("/down/play/readme.txt", page)
+
+        # Details plays the file and shows the link (or says how to get one).
+        page = self.client.get("/files?path=music&info=music/sound.mp3").get_data(as_text=True)
+        self.assertIn('<audio src="/mediaz/play/music/sound.mp3" controls', page)
+        self.assertIn('value="http://localhost/down/play/music/sound.mp3"', page)
+        page = self.client.get("/files?info=Clip.mp4").get_data(as_text=True)
+        self.assertIn('<video src="/mediaz/play/Clip.mp4" controls', page)
+        page = self.client.get("/files?info=Secret.mp3").get_data(as_text=True)
+        self.assertIn("Make the file public to get a link", page)
+        page = self.client.get("/files?info=readme.txt").get_data(as_text=True)
+        self.assertNotIn("Play link", page)
+
+        # Another PC, not signed in, can stream the public file with ranges; it isn't a download.
+        with self.client.session_transaction() as sess:
+            sess.clear()
+        response = self.client.get("/down/play/music/sound.mp3", headers={"Range": "bytes=2-5"})
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response.data, b"2345")
+        self.assertEqual(response.mimetype, "audio/mpeg")
+        self.assertNotIn("attachment", response.headers.get("Content-Disposition", ""))
+        response.close()
+        response = self.client.get("/down/play/Clip.mp4")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "video/mp4")
+        response.close()
+        self.assertEqual(self.app.extensions["files"].get("music/sound.mp3"), None)
+
+        # Nothing else gets out: private files, other kinds, missing files and paths outside Files.
+        self.assertEqual(self.client.get("/down/play/Secret.mp3").status_code, 404)
+        self.assertEqual(self.client.get("/down/play/readme.txt").status_code, 404)
+        self.assertEqual(self.client.get("/down/play/music").status_code, 404)
+        self.assertEqual(self.client.get("/down/play/missing.mp3").status_code, 404)
+        self.assertEqual(self.client.get("/down/play/../outside.mp3").status_code, 400)
+        # Other pages still need signing in.
+        self.assertEqual(self.client.get("/files").status_code, 302)
+        self.assertEqual(self.client.get("/mediaz/play/music/sound.mp3").status_code, 302)
+
     def test_mediaz_searches_youtube(self):
         import youtube
 
