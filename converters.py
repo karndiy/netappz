@@ -244,19 +244,73 @@ def _job_sheet_body(title, rows, sections, image=None, image_src=None):
     return body
 
 
-def job_sheet_html(title, rows, sections, image=None):
+# Request #55: the Google Doc is a compact IT support report: small fonts, a header line, the details in
+# a two-pair table, then the text, the picture and lines to sign. Google Docs keeps inline styles more
+# reliably than a <style> block, so each element carries its own.
+REPORT_FONT = "font-family: Arial, 'Sarabun', sans-serif; color: #1d1d1f;"
+REPORT_CELL = "border: 1px solid #c7c7cc; padding: 3pt 5pt; vertical-align: top; font-size: 9pt;"
+
+
+def job_sheet_html(title, rows, sections, image=None, heading="IT SUPPORT · JOB REPORT", footer=""):
     """The job sheet as one HTML page, its picture built in, for Google Docs to turn into a document."""
     import base64
     import html
     import mimetypes
 
-    image_src = None
+    def text(value):
+        return "<br>".join(html.escape(line) for line in str(value).split("\n"))
+
+    body = [
+        f'<p style="{REPORT_FONT} font-size: 8pt; color: #6e6e73; letter-spacing: 1pt; margin: 0;">'
+        f"<b>{text(heading)}</b></p>",
+        f'<h1 style="{REPORT_FONT} font-size: 14pt; margin: 2pt 0 6pt;">{text(title)}</h1>',
+        f'<table style="border-collapse: collapse; width: 100%; {REPORT_FONT}">',
+    ]
+    # Two label/value pairs a line keep the details to a few lines; a long value gets a line of its own.
+    pairs = list(rows)
+    index = 0
+    while index < len(pairs):
+        label, value = pairs[index]
+        cells = [(label, value)]
+        if len(str(value)) <= 40 and index + 1 < len(pairs) and len(str(pairs[index + 1][1])) <= 40:
+            cells.append(pairs[index + 1])
+        index += len(cells)
+        span = "" if len(cells) == 2 else ' colspan="3"'
+        line = "".join(
+            f'<td style="{REPORT_CELL} background-color: #f2f2f7; width: 18%;"><b>{text(name)}</b></td>'
+            f'<td style="{REPORT_CELL}"{span}>{text(item)}</td>'
+            for name, item in cells
+        )
+        body.append(f"<tr>{line}</tr>")
+    body.append("</table>")
+
+    def section(name):
+        return (f'<h2 style="{REPORT_FONT} font-size: 10pt; margin: 10pt 0 3pt; padding-bottom: 2pt;'
+                f' border-bottom: 1px solid #c7c7cc;">{text(name)}</h2>')
+
+    for name, value in sections:
+        if value:
+            body.append(section(name)
+                        + f'<p style="{REPORT_FONT} font-size: 9pt; line-height: 1.35; margin: 0;">{text(value)}</p>')
     if image is not None:
+        from PIL import Image
+
         kind = mimetypes.guess_type(str(image))[0] or "image/jpeg"
-        image_src = f"data:{kind};base64," + base64.b64encode(Path(image).read_bytes()).decode("ascii")
-    body = _job_sheet_body(title, rows, sections, image, image_src)
-    return (f'<!doctype html><html><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
-            f"<style>{JOB_SHEET_CSS}</style></head><body>{''.join(body)}</body></html>")
+        source = f"data:{kind};base64," + base64.b64encode(Path(image).read_bytes()).decode("ascii")
+        with Image.open(image) as picture:
+            width, height = picture.size
+        scale = min(240 / width, 280 / height, 1)  # Small enough to leave room for the rest of the page.
+        body.append(section("Picture") + f'<p style="margin: 0;"><img src="{source}" '
+                    f'width="{width * scale:.0f}" height="{height * scale:.0f}"></p>')
+    signature = (f'<td style="{REPORT_CELL} width: 50%; height: 42pt;">{{}}<br><br><br>'
+                 '<span style="color: #6e6e73; font-size: 8pt;">Signature · Date</span></td>')
+    body.append(section("Sign-off")
+                + f'<table style="border-collapse: collapse; width: 100%; {REPORT_FONT}"><tr>'
+                + signature.format("<b>Asked by</b>") + signature.format("<b>IT staff</b>") + "</tr></table>")
+    if footer:
+        body.append(f'<p style="{REPORT_FONT} font-size: 7pt; color: #8e8e93; margin: 8pt 0 0;">{text(footer)}</p>')
+    return (f'<!doctype html><html><head><meta charset="utf-8"><title>{html.escape(title)}</title></head>'
+            f'<body style="{REPORT_FONT} font-size: 9pt;">{"".join(body)}</body></html>')
 
 
 def job_sheet_pdf(title, rows, sections, image=None):

@@ -1,5 +1,6 @@
-"""Google Docs: turn an HTML page into a Google Doc in Drive and share it by link (request #43), and
-keep a Google Sheet of rows up to date at the same link (request #46), its cells colored by status (request #47).
+"""Google Docs: turn an HTML page into a Google Doc in Drive and share it by link (request #43), update
+it at the same link (request #55), and keep a Google
+Sheet of rows up to date at the same link (request #46), its cells colored by status (request #47).
 
 The app signs in as one Google account with an OAuth client and a refresh token, set under
 Settings → Google Docs, so it needs no extra packages: only the Drive API (and the Sheets API, for
@@ -10,6 +11,7 @@ import csv
 import io
 import json
 import logging
+import re
 import secrets
 import urllib.error
 import urllib.parse
@@ -151,11 +153,22 @@ def _create_shared(setting, token, name, mime_type, content_type, content):
     return created["id"], created.get("webViewLink")
 
 
-def create_doc(setting, name, html):
-    """Make a Google Doc named name from this HTML, let anyone with the link view it; its link."""
+DOC_LINK = "https://docs.google.com/document/d/{file_id}/edit"
+SHEET_LINK = "https://docs.google.com/spreadsheets/d/{file_id}/edit"
+
+
+def doc_id(link):
+    """The file ID in a Google Doc link, or "" when it isn't one."""
+    match = re.search(r"/document/d/([\w-]+)", link or "")
+    return match.group(1) if match else ""
+
+
+def create_doc(setting, name, html, file_id=""):
+    """Put this HTML into the Google Doc file_id, keeping its link (request #55), or make a new one
+    anyone with the link can view when there is none or it has gone; its link."""
     token = _connect(setting)
-    file_id, link = _create_shared(setting, token, name, "application/vnd.google-apps.document", "text/html", html)
-    return link or f"https://docs.google.com/document/d/{file_id}/edit"
+    return _save(setting, token, name, "application/vnd.google-apps.document", "text/html", html,
+                 file_id, DOC_LINK)[1]
 
 
 def csv_text(rows):
@@ -225,8 +238,13 @@ def save_sheet(setting, name, rows, file_id="", highlights=None):
 
 
 def _save_rows(setting, token, name, content, file_id):
+    return _save(setting, token, name, "application/vnd.google-apps.spreadsheet", "text/csv", content,
+                 file_id, SHEET_LINK)
+
+
+def _save(setting, token, name, mime_type, content_type, content, file_id, link_format):
     if file_id:
-        body, multipart = _multipart({"name": name}, "text/csv", content)
+        body, multipart = _multipart({"name": name}, content_type, content)
         try:
             updated = _call(urllib.request.Request(
                 UPDATE_URL.format(file_id=urllib.parse.quote(file_id, safe="")), data=body, method="PATCH",
@@ -236,7 +254,6 @@ def _save_rows(setting, token, name, content, file_id):
             if error.status not in (403, 404):  # Deleted, or no longer the app's to change: make a new one.
                 raise
         else:
-            return file_id, updated.get("webViewLink") or f"https://docs.google.com/spreadsheets/d/{file_id}/edit"
-    file_id, link = _create_shared(setting, token, name, "application/vnd.google-apps.spreadsheet",
-                                   "text/csv", content)
-    return file_id, link or f"https://docs.google.com/spreadsheets/d/{file_id}/edit"
+            return file_id, updated.get("webViewLink") or link_format.format(file_id=file_id)
+    file_id, link = _create_shared(setting, token, name, mime_type, content_type, content)
+    return file_id, link or link_format.format(file_id=file_id)

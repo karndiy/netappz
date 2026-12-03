@@ -201,7 +201,7 @@
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="show" value="{{ show }}">
                     <button class="secondary" type="submit"
-                            title="{% if job.google_doc %}Make a new Google Doc with the job as it is now{% else %}Make a Google Doc of the job sheet and a link to share it{% endif %}">
+                            title="{% if job.google_doc %}Put the job as it is now into the same Google Doc (the link stays the same){% else %}Make a Google Doc report of the job and a link to share it{% endif %}">
                       📝 {% if job.google_doc %}Update Google Doc{% else %}Google Doc{% endif %}</button>
                   </form>
                 {% endif %}

@@ -289,7 +289,7 @@ TELEGRAM_USERS = re.compile(r"-?\d+(,-?\d+)*")
 # The Help page: how to use each part of the app, in plain words. Keep it in step with the app:
 # with every update, change the topics that update touches (or add one for a new page), then set
 # HELP_VERSION to the new version. A test fails until HELP_VERSION matches the newest entry below.
-HELP_VERSION = "1.80.0"
+HELP_VERSION = "1.81.0"
 HELP_TOPICS = [
     {
         "key": "start", "title": "Getting started", "icon": "👋", "endpoint": None,
@@ -418,7 +418,7 @@ HELP_TOPICS = [
             "You're notified when someone takes your job and when it's done. If it still doesn't work, press Still not working to reopen it. You can remove your own job until someone takes it.",
             "Press ✏️ Edit on your job to change what's wrong, where, how urgent it is, the details or the picture, any time until it's done. Whoever is working on it is told.",
             "Once someone has got the job, press 📄 PDF to download a job sheet to print or keep: a table of labels and answers (Thai text included), then the details and picture.",
-            "When Google Docs is connected, press 📝 Google Doc to make the job sheet as a Google Doc. The job then shows Open Google Doc and its link: press Copy link to paste it into a chat or email. Anyone with the link can view it. After changes, press Update Google Doc for a fresh one.",
+            "When Google Docs is connected, press 📝 Google Doc to make the job sheet as a Google Doc. The job then shows Open Google Doc and its link: press Copy link to paste it into a chat or email. Anyone with the link can view it. The Google Doc is a short report in small print: the job details, what was done, the picture and lines for both people to sign. After changes, press Update Google Doc: the same Doc is brought up to date and its link stays the same.",
             "When Google Docs is connected, press Make Google Sheet above the tabs for one Google Sheet listing every job, to do first: its ticket, problem, status, urgency, who asked and when, who is fixing it, the last change and its Google Doc link. Press Copy link to share it. It keeps the same link and updates by itself whenever a job changes; press Update Google Sheet to refresh it now.",
             "In the Google Sheet the header row is bold and stays at the top, and each job's Status is colored: yellow for Waiting, blue for In progress and green for Done. How urgent is red for Urgent, orange for High and gray for Low. The colors need the Google Sheets API turned on in the same Google Cloud project as the Drive API.",
         ],
@@ -648,7 +648,7 @@ HELP_TOPICS_TH = {
             "คุณจะได้รับแจ้งเมื่อมีคนรับงานของคุณและเมื่องานเสร็จ ถ้ายังใช้งานไม่ได้ ให้กด Still not working เพื่อเปิดงานใหม่ คุณลบงานของตัวเองได้จนกว่าจะมีคนรับ",
             "กด ✏️ Edit บนงานของคุณเพื่อแก้ปัญหา สถานที่ ความเร่งด่วน รายละเอียด หรือรูป ได้ตลอดจนกว่างานจะเสร็จ ผู้ที่กำลังแก้ไขจะได้รับแจ้ง",
             "เมื่อมีคนรับงานแล้ว กด 📄 PDF เพื่อดาวน์โหลดใบงานไว้พิมพ์หรือเก็บ: ตารางหัวข้อและคำตอบ (รองรับภาษาไทย) ตามด้วยรายละเอียดและรูป",
-            "เมื่อเชื่อมต่อ Google Docs แล้ว กด 📝 Google Doc เพื่อสร้างใบงานเป็น Google Doc งานจะแสดง Open Google Doc และลิงก์ กด Copy link เพื่อวางในแชทหรืออีเมล ใครมีลิงก์ก็ดูได้ หลังมีการแก้ไขให้กด Update Google Doc เพื่อสร้างฉบับใหม่",
+            "เมื่อเชื่อมต่อ Google Docs แล้ว กด 📝 Google Doc เพื่อสร้างใบงานเป็น Google Doc งานจะแสดง Open Google Doc และลิงก์ กด Copy link เพื่อวางในแชทหรืออีเมล ใครมีลิงก์ก็ดูได้ Google Doc เป็นรายงานสั้นตัวอักษรเล็ก: รายละเอียดงาน สิ่งที่ทำ รูปภาพ และช่องให้ทั้งสองฝ่ายลงชื่อ หลังมีการแก้ไขให้กด Update Google Doc: Doc เดิมจะอัปเดตและลิงก์คงเดิม",
             "เมื่อเชื่อมต่อ Google Docs แล้ว กด Make Google Sheet เหนือแท็บ เพื่อสร้าง Google Sheet เดียวที่รวมทุกงาน เรียงงานที่ต้องทำก่อน: หมายเลขตั๋ว ปัญหา สถานะ ความเร่งด่วน ผู้แจ้งและเวลา ผู้แก้ไข การเปลี่ยนแปลงล่าสุด และลิงก์ Google Doc กด Copy link เพื่อแชร์ ลิงก์จะคงเดิมและอัปเดตเองทุกครั้งที่งานเปลี่ยน กด Update Google Sheet เพื่อรีเฟรชทันที",
             "ใน Google Sheet แถวหัวตารางเป็นตัวหนาและติดอยู่ด้านบน และสถานะของแต่ละงานมีสี: เหลืองคือ Waiting ฟ้าคือ In progress เขียวคือ Done ความเร่งด่วนเป็นสีแดงสำหรับ Urgent ส้มสำหรับ High และเทาสำหรับ Low สีต้องเปิด Google Sheets API ในโปรเจกต์ Google Cloud เดียวกับ Drive API",
         ],
@@ -749,6 +749,15 @@ HELP_TOPICS_TH = {
 
 # Patch notes, newest first. Add an entry for every change, and update HELP_TOPICS (above) to match.
 UPDATE_LOG = [
+    {
+        "version": "1.81.0",
+        "date": "2026-12-03",
+        "changes": [
+            "IT support Google Docs are now a tidy job report (request #55: edit and update the support Google Doc, small fonts and a layout fit for IT support).",
+            "The report uses small print and fits more on a page: a header with the ticket number, the job details in a compact table, the details and what was done, the picture, and lines for the person who asked and the IT staff to sign.",
+            "Update Google Doc now brings the same Doc up to date instead of making a new one, so the link you shared keeps working.",
+        ],
+    },
     {
         "version": "1.80.0",
         "date": "2026-12-02",
@@ -5066,16 +5075,24 @@ def create_app(test_config=None):
         if job["status"] == "open":
             abort(409, "A job sheet is ready once someone presses Get job.")
         title, rows, sections, image = support_sheet(job)
+        ticket = support_ticket(job["id"])
+        # Request #55: a compact report, and Update puts the job into the same Doc so its link stays the same.
+        html = converters.job_sheet_html(
+            job["title"], rows, sections, image, heading=f"IT SUPPORT · JOB REPORT · {ticket}",
+            footer=f"Made by Network Files on {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by {g.user['username']}")
+        updating = bool(google_docs.doc_id(job["google_doc"]))
         try:
-            link = google_docs.create_doc(chat.setting, f"{support_ticket(job['id'])} {title}",
-                                          converters.job_sheet_html(title, rows, sections, image))
+            link = google_docs.create_doc(chat.setting, f"{ticket} {title}", html,
+                                          file_id=google_docs.doc_id(job["google_doc"]))
         except google_docs.GoogleDocsError as error:
-            flash(f"Could not make the Google Doc. {error}", "error")
+            flash(f"Could not {'update' if updating else 'make'} the Google Doc. {error}", "error")
             return support_back(job_id)
         support_store.set_google_doc(job_id, link)
         support_sheet_later()
-        activity_log.add(g.user["id"], "support", "made a Google Doc", job["title"])
-        flash("The Google Doc is ready. Press Copy link to share it.", "success")
+        activity_log.add(g.user["id"], "support", "updated the Google Doc" if updating else "made a Google Doc",
+                         job["title"])
+        flash("The Google Doc is up to date; its link is the same." if updating
+              else "The Google Doc is ready. Press Copy link to share it.", "success")
         return support_back(job_id)
 
     # Request #46: one Google Sheet lists every job (to do first) with its times, status and Google Doc link.

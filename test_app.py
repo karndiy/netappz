@@ -2334,10 +2334,25 @@ class FileManagerTests(unittest.TestCase):
         for expected in ("Printer jams", "Room B", "Paper jam"):
             self.assertIn(expected, html)
         self.assertEqual(store.job(job["id"])["google_doc"], link)
+        self.assertEqual(create.call_args.kwargs["file_id"], "")
+        # Request #55: a compact IT support report in small print, with lines to sign.
+        for expected in (f'IT SUPPORT · JOB REPORT · IT-{job["id"]:05d}', "font-size: 9pt", "Sign-off",
+                         "IT staff", "Made by Network Files"):
+            self.assertIn(expected, html)
         page = self.client.get("/support").get_data(as_text=True)
         self.assertIn(f'value="{link}" readonly', page)
         self.assertIn("Copy link", page)
         self.assertIn("Update Google Doc", page)
+
+        # Update puts the job into the same Doc, so the link stays the same.
+        self.client.post(f"/support/{job['id']}/edit", data={
+            "_csrf_token": token, "title": "Printer jams again", "category": "printer", "place": "Room C",
+            "details": "Paper jam"})
+        with mock.patch("google_docs.create_doc", return_value=link) as create:
+            self.client.post(f"/support/{job['id']}/google-doc", data={"_csrf_token": token})
+        self.assertEqual(create.call_args.kwargs["file_id"], "abc123")
+        self.assertIn("Printer jams again", create.call_args[0][2])
+        self.assertIn("its link is the same", self.client.get("/support").get_data(as_text=True))
 
         # A failure from Google is shown and keeps the old link.
         with mock.patch("google_docs.create_doc", side_effect=google_docs.GoogleDocsError("Google said: no.")):
@@ -2528,6 +2543,19 @@ class FileManagerTests(unittest.TestCase):
         self.assertEqual(json_module.loads(share.data), {"role": "reader", "type": "anyone"})
         with self.assertRaises(google_docs.GoogleDocsError):
             google_docs.create_doc(lambda name: "", "x", "<p></p>")
+
+        # Request #55: with a file ID the same Doc is updated in place (PATCH), not made again.
+        calls.clear()
+        with mock.patch("urllib.request.urlopen", urlopen):
+            link = google_docs.create_doc(lambda name: settings.get(name, ""), "IT-00001 Printer", "<p>new</p>",
+                                          file_id=google_docs.doc_id("https://docs.google.com/document/d/doc-9/edit"))
+        self.assertEqual(link, "https://docs.google.com/document/d/doc-9/edit")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1].get_method(), "PATCH")
+        self.assertIn("/files/doc-9?", calls[1].full_url)
+        self.assertIn("<p>new</p>", calls[1].data.decode("utf-8"))
+        self.assertEqual(google_docs.doc_id(""), "")
+        self.assertEqual(google_docs.doc_id("https://example.com/x"), "")
 
     def test_google_refresh_token_from_an_authorization_code(self):
         # Request #52: get a new refresh token in the app, the OAuth 2.0 Playground way, and test it.
